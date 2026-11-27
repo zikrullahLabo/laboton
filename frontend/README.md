@@ -4,7 +4,9 @@ Responsive laboratory equipment storefront built with Next.js App Router and Rea
 
 ## Run
 
-From this directory, run `npm.cmd run dev` on Windows (or `npm run dev` elsewhere), then open http://localhost:3000.
+Start MySQL, then run `npm.cmd run dev` in `backend` with its `.env` configured. The backend listens on port `4000` by default. Check http://127.0.0.1:4000/health/ready to confirm it can reach MySQL.
+
+In a second terminal, run `npm.cmd run dev` in `frontend`, then open http://localhost:3000. On other platforms, use `npm run dev` in both directories. The frontend expects the backend at `http://127.0.0.1:4000/api/v1` unless `BACKEND_API_URL` is set.
 
 ## Routes
 

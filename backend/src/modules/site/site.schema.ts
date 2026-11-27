@@ -15,11 +15,12 @@ const seo = { seoTitle: text(255), seoDescription: text(500) };
 const image = z.object({ url: requiredLink, alt: text(255) });
 const navigation = z.array(z.object({ label: title, href: requiredLink })).max(40);
 const homeSlots = z.enum(['hero', 'assurances', 'equipment', 'categories', 'essentials', 'applications', 'featured', 'why', 'testimonials', 'newsletter']);
-const section = z.object({
+export const sectionContent = z.object({
   title: text(255), text: text(12000), image: link, imageAlt: text(255),
   linkLabel: text(100), href: link, gallery: z.array(image).max(24),
   slot: homeSlots.optional(), hidden: z.boolean().optional(),
 });
+const section = sectionContent.extend({ id: z.uuid().optional(), seoTitle: text(255).optional() });
 export const schemas = {
   product: z.object({
     name: title, sku: text(100).min(1), categoryId: entryId, description: text(20000),
@@ -29,7 +30,7 @@ export const schemas = {
   }),
   category: z.object({
     name: title, description: text(12000), imageUrl: link, parentId: entryId,
-    published: z.boolean(), ...seo,
+    published: z.boolean(), sectionId: z.union([z.literal(''), z.uuid()]).optional(), ...seo,
   }),
   page: z.object({
     title, path: text(191).regex(/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/),

@@ -1,0 +1,132 @@
+.products-directory h1 {
+  margin: 0 0 14px 8px;
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.products-panel {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #d5dade;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px #232d3b20;
+}
+
+.products-grid { max-width: 1320px; }
+.products-toolbar, .products-actions, .products-dates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.products-toolbar { justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.products-toolbar > label { white-space: nowrap; }
+.products-pagination { margin: 14px 0 0; }
+.products-pagination .products-actions { gap: 12px; }
+
+.products-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 35px;
+  padding: 5px 12px;
+  background: #626d76;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #fff;
+  white-space: nowrap;
+}
+.products-button:hover:not(:disabled) { background: #47515a; color: #fff; }
+.products-button:disabled { opacity: .65; }
+.products-button.products-primary { background: #32383e; }
+.products-button .ad-icon { width: 14px; height: 14px; }
+.products-grid :is(input:not([type=checkbox]), select:not(.products-button)) {
+  min-height: 31px;
+  padding: 4px 8px;
+  border: 1px solid #c8d0d9;
+  border-radius: 3px;
+  background: #fff;
+  color: #263646;
+  font-size: 13px;
+}
+.products-grid input::placeholder { color: #586777; }
+.products-dates > select { width: 180px; }
+
+.products-table-scroll { overflow-x: auto; }
+.products-table {
+  width: 100%;
+  min-width: 850px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+.products-table th, .products-table td { border: 1px solid #d7dde3; padding: 12px; vertical-align: top; }
+.products-table th { padding-block: 0; }
+.products-table th:first-child { width: 6.5%; }
+.products-table th:nth-child(5) { width: 10%; }
+.products-table th button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 45px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+.products-table th button span { color: #697888; font-size: 12px; }
+.products-table thead { border-bottom: 3px solid #d7dde3; }
+.products-table thead td { border-top-width: 3px; vertical-align: middle; }
+.products-table tbody tr:nth-child(odd) { background: #f6f6f6; }
+.products-table tbody tr:hover { background: #edf1f4; }
+.products-table input[type=search] { width: 100%; max-width: 177px; }
+.products-table select { max-width: 100%; }
+.products-table label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.products-table input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #424e59; }
+.products-item { display: grid; justify-items: start; gap: 1px; overflow-wrap: anywhere; }
+a.products-item:hover { color: #086676; text-decoration: underline; }
+.products-thumbnail {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  padding: 4px;
+  border: 1px solid #d7dde3;
+  border-radius: 4px;
+  background: white;
+}
+.products-thumbnail-empty { display: grid; place-items: center; color: #647483; }
+.products-table tbody td { overflow-wrap: anywhere; }
+.cms-product-editor { max-width: 720px; margin-top: 14px; }
+
+.ad-console.is-products { --ad-sidebar: 250px; --ad-topbar-height: 47px; --ad-dark: #32383e; }
+.is-products .ad-sidebar { box-shadow: 4px 0 12px #29343f24; }
+.is-products .ad-brand { padding-inline: 12px; font-size: 14px; font-weight: 500; }
+.is-products .ad-brand-symbol { display: none; }
+.is-products .ad-sidebar nav { padding-block: 8px; gap: 3px; }
+.is-products .ad-sidebar nav a, .ad-product-nav-toggle { min-height: 35px; padding-block: 6px; border-radius: 4px; }
+.ad-product-nav-toggle {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding-inline: 11px;
+  border: 0;
+  color: #fff;
+  background: #32383e;
+  text-align: left;
+}
+.ad-product-nav-toggle .ad-icon:last-child { width: 13px; margin-left: auto; }
+.ad-product-nav-toggle[aria-expanded=true] .ad-icon:last-child { transform: rotate(90deg); }
+.is-products .ad-sidebar nav a.ad-product-nav-link { margin: 3px 0 0 16px; background: #dbe1e5; color: #202a33; }
+.is-products .ad-content { max-width: none; padding: 10px 14px 24px; }
+.is-products .ad-topbar strong { display: none; }
+
+@media (max-width: 760px) {
+  .products-panel { padding: 12px; }
+  .products-directory h1 { margin-left: 0; }
+  .products-dates { width: 100%; }
+}

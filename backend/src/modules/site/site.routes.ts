@@ -1,11 +1,13 @@
 import { json, Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { db } from '../../config/database.js';
 import { ApiError } from '../../utils/errors.js';
 import { requireAdmin, requirePortal } from '../auth/portal.routes.js';
 import { readLegacyCatalog } from '../products/legacy-catalog.routes.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { entryId, schemas } from './site.schema.js';
+import { entryId, schemas, sectionContent } from './site.schema.js';
 
 export const siteRouter = Router();
 export const siteAssetRouter = Router();
@@ -63,7 +65,11 @@ function matchesImage(bytes: Buffer, mime: string) {
 
 siteRouter.get('/', async (_req, res) => {
   const rows = await db.siteContent.findMany({ where: { kind: { in: ['page', 'settings', 'gallery'] } }, orderBy: { id: 'asc' } });
-  res.json(rows.filter(row => row.kind !== 'page' || schemas.page.safeParse(row.data).data?.published));
+  res.json(rows.flatMap(row => {
+    if (row.kind !== 'page') return [row];
+    const page = schemas.page.safeParse(row.data).data;
+    return page?.published ? [{ ...row, data: { ...page, sections: page.sections.map(section => sectionContent.parse(section)) } }] : [];
+  }));
 });
 
 siteAssetRouter.get('/:id', async (req, res) => {
@@ -95,6 +101,7 @@ siteRouter.put('/admin/:kind/:id', async (req, res) => {
   const kind = kinds.parse(req.params.kind);
   const id = entryId.parse(req.params.id);
   const data = schemas[kind].parse(req.body);
+  const expectedUpdatedAt = z.iso.datetime().nullable().optional().parse(req.body._expectedUpdatedAt);
   if (kind === 'settings' && id !== 'main') throw new ApiError(400, 'Use the main settings entry');
   if (kind === 'page') {
     const { path } = schemas.page.parse(data);
@@ -110,7 +117,68 @@ siteRouter.put('/admin/:kind/:id', async (req, res) => {
       if (categoryId === '0') throw new ApiError(400, 'Choose an existing category');
       await checkCategoryPath(tx, categoryId);
     }
-    return tx.siteContent.upsert({ where: { kind_id: { kind, id } }, create: { kind, id, data }, update: { data } });
+    const where = { kind_id: { kind, id } };
+    let stored: Prisma.InputJsonValue = data;
+    if (kind === 'page' || kind === 'category' || kind === 'product') {
+      const previous = await tx.siteContent.findUnique({ where });
+      if (expectedUpdatedAt !== undefined && (previous?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt) {
+        throw new ApiError(409, 'This entry changed. Refresh the list and try again.');
+      }
+      const audit = z.object({ createdBy: z.string().optional() }).safeParse(
+        (previous?.data as { audit?: unknown } | null)?.audit,
+      ).data;
+      const user = req.portal!.user;
+      const actor = user.name || user.username || 'Admin';
+      const entryAudit = { createdBy: audit?.createdBy ?? (previous || /^\d+$/.test(id) ? '' : actor), updatedBy: actor };
+      if (kind === 'product') {
+        const previousAudit = z.object({ createdAt: z.iso.datetime().optional() }).safeParse(
+          (previous?.data as { audit?: unknown } | null)?.audit,
+        ).data;
+        const createdAt = previousAudit?.createdAt ?? (!previous && !/^\d+$/.test(id) ? new Date().toISOString() : '');
+        stored = { ...data, audit: { ...entryAudit, createdAt } };
+        return tx.siteContent.upsert({ where, create: { kind, id, data: stored }, update: { data: stored } });
+      }
+      if (kind === 'category') {
+        stored = { ...data, audit: entryAudit };
+        return tx.siteContent.upsert({ where, create: { kind, id, data: stored }, update: { data: stored } });
+      }
+      const page = schemas.page.parse(data);
+      const priorSections = z.object({
+        sections: z.array(z.object({
+          audit: z.object({ createdBy: z.string().optional(), updatedBy: z.string().optional(), updatedAt: z.string().optional() }).optional(),
+        })),
+      }).safeParse(previous?.data).data?.sections ?? [];
+      const priorContent = schemas.page.safeParse(previous?.data).data?.sections ?? [];
+      const used = new Set<number>();
+      const now = new Date().toISOString();
+      stored = {
+        ...page,
+        sections: page.sections.map(({ id: sectionId, ...content }, index) => {
+          const match = priorContent.findIndex((prior, position) => {
+            if (used.has(position)) return false;
+            const { id, ...previousContent } = prior;
+            return sectionId ? sectionId === id : !id && isDeepStrictEqual(content, previousContent);
+          });
+          const legacyAtIndex = !sectionId && priorContent[index] && !priorContent[index].id && !used.has(index);
+          const previousIndex = match < 0 && legacyAtIndex ? index : match;
+          const prior = priorContent[previousIndex];
+          if (prior) used.add(previousIndex);
+          const priorAudit = priorSections[previousIndex]?.audit;
+          const changed = !prior || !isDeepStrictEqual(content, Object.fromEntries(Object.entries(prior).filter(([key]) => key !== 'id')));
+          return {
+            ...content,
+            id: prior?.id ?? randomUUID(),
+            audit: {
+              createdBy: priorAudit?.createdBy ?? (prior ? '' : actor),
+              updatedBy: changed ? actor : priorAudit?.updatedBy ?? '',
+              updatedAt: changed ? now : priorAudit?.updatedAt ?? '',
+            },
+          };
+        }),
+        audit: entryAudit,
+      };
+    }
+    return tx.siteContent.upsert({ where, create: { kind, id, data: stored }, update: { data: stored } });
   }, { isolationLevel: 'Serializable' });
   res.json(saved);
 });
@@ -144,7 +212,10 @@ export async function readManagedCatalog() {
       hidden.add(row.id);
       categories.delete(row.id);
     }
-    else categories.set(row.id, { ...category, id: row.id, slug: categories.get(row.id)?.slug ?? row.id });
+    else {
+      const { sectionId: _sectionId, ...publicCategory } = category;
+      categories.set(row.id, { ...publicCategory, id: row.id, slug: categories.get(row.id)?.slug ?? row.id });
+    }
   }
   for (const [id, category] of categories) {
     const seen = new Set([id]);

@@ -1,15 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { SiteImage, SiteLink, SiteRecord, SiteSection } from '../../lib/site';
+import type { SiteImage, SiteLink, SiteSection } from '../../lib/site';
 
-const emptySeo = { seoTitle: '', seoDescription: '' };
+import { builtIn, defaults, entries, itemLabel, pageId, type Dataset, type Entry, type Kind } from './siteEntries';
 
-type Kind = 'product' | 'category' | 'page' | 'settings' | 'gallery';
-type Data = Record<string, unknown>;
-type Entry = { id: string; kind: Kind; data: Data; template?: true };
-type Dataset = { records: SiteRecord[]; legacy: { products: (Data & { id: string })[]; categoryRecords: (Data & { id: string })[] } };
 type Field = [key: string, label: string, type?: 'multiline' | 'path' | 'number' | 'boolean' | 'category' | 'currency'];
 const seoFields: Field[] = [['seoTitle', 'Meta title'], ['seoDescription', 'Meta description', 'multiline']];
 const fields: Record<Kind, Field[]> = {
@@ -19,25 +16,8 @@ const fields: Record<Kind, Field[]> = {
   settings: [['name', 'Website name'], ['logo', 'Logo URL'], ['email', 'Contact email'], ['phone', 'Contact phone'], ['footer', 'Footer text', 'multiline'], ...seoFields],
   gallery: [['url', 'Image URL'], ['alt', 'Alternative text']],
 };
-const defaults: Record<Kind, Data> = {
-  product: { ...emptySeo, name: '', sku: '', categoryId: '', description: '', price: null, currency: 'USD', imageUrl: '', gallery: [], specs: [], published: true },
-  category: { ...emptySeo, name: '', description: '', imageUrl: '', parentId: '0', published: true },
-  page: { ...emptySeo, title: '', path: '/', published: true, replace: false, sections: [] },
-  settings: {
-    ...emptySeo, name: 'Laboton', logo: '', email: '', phone: '',
-    footer: 'Precision tools. Considered choices. Equipping the people shaping what’s next.',
-    navigation: [{ label: 'Catalog', href: '/categories' }, { label: 'About Us', href: '/about' }, { label: 'Contact Us', href: '/contact' }, { label: 'Gallery', href: '/gallery' }],
-    footerLinks: [
-      { label: 'All equipment', href: '/products' }, { label: 'Product categories', href: '/categories' },
-      { label: 'Business & bulk enquiries', href: '/quote' }, { label: 'Equipment guides', href: '/resources' },
-      { label: 'Gallery', href: '/gallery' }, { label: 'Contact us', href: '/contact' },
-    ],
-  },
-  gallery: { url: '', alt: '' },
-};
-const builtIn = ['/', '/about', '/contact', '/products', '/categories', '/resources', '/gallery', '/quote', '/cart', '/checkout', '/orders', '/account', '/wishlist', '/login', '/register'];
 const blankSection: SiteSection = { title: '', text: '', image: '', imageAlt: '', linkLabel: '', href: '', gallery: [] };
-const pageId = (path: string) => path === '/' ? 'home' : 'path-' + path.slice(1).replaceAll('/', '_');
+
 const homeSections = {
   hero: 'Hero', assurances: 'Assurance strip', equipment: 'Equipment products', categories: 'Categories',
   essentials: 'Everyday essentials', applications: 'Applications', featured: 'Featured products',
@@ -90,31 +70,6 @@ function UploadImage({ onUpload }: { onUpload: (url: string) => void }) {
   </div>;
 }
 
-function itemLabel(entry: Entry) {
-  return String(entry.data.name || entry.data.title || entry.data.alt || entry.data.url || entry.id);
-}
-
-function entries(dataset: Dataset, kind: Kind): Entry[] {
-  const initial = kind === 'product' ? dataset.legacy.products : kind === 'category' ? dataset.legacy.categoryRecords : [];
-  const map = new Map<string, Entry>(initial.map(item => [item.id, { kind, id: item.id, data: { ...defaults[kind], ...item, imageUrl: item.imageUrl ?? '' } }]));
-  if (kind === 'page') {
-    for (const path of builtIn) {
-      const id = pageId(path);
-      const title = path === '/' ? 'Home' : path.slice(1, 2).toUpperCase() + path.slice(2);
-      map.set(id, { kind, id, data: { ...defaults.page, title, path }, template: true });
-    }
-  }
-  for (const record of dataset.records) {
-    if (record.kind !== kind) continue;
-    const data = record.data as Data;
-    if (data.deleted && !map.get(record.id)?.template) map.delete(record.id);
-    else if (data.deleted) continue;
-    else map.set(record.id, { kind, id: record.id, data });
-  }
-  if (kind === 'settings' && !map.size) map.set('main', { kind, id: 'main', data: defaults.settings });
-  return [...map.values()].sort((a, b) => itemLabel(a).localeCompare(itemLabel(b)));
-}
-
 function ImageFields({ images, change }: { images: SiteImage[]; change: (images: SiteImage[]) => void }) {
   return <div className="cms-repeater">
     {images.map((image, index) => <div className="cms-row" key={index}>
@@ -138,7 +93,9 @@ function LinkFields({ items, change }: { items: SiteLink[]; change: (items: Site
   </div>;
 }
 
-export default function SiteManager({ initialKind = 'page' }: { initialKind?: Kind }) {
+export default function SiteManager({ initialKind = 'page', initialEntry, createPage, createEntry, initialSection, addSection, editorOnly }: {
+  initialKind?: Kind; initialEntry?: string; createPage?: boolean; createEntry?: boolean; initialSection?: string; addSection?: boolean; editorOnly?: boolean;
+}) {
   const router = useRouter();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [kind, setKind] = useState<Kind>(initialKind);
@@ -155,10 +112,27 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
     fetch('/api/site-admin', { cache: 'no-store', signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error('Website data could not be loaded');
       const result = await response.json();
-      if (!controller.signal.aborted) setDataset(result);
+      if (!controller.signal.aborted) {
+        setDataset(result);
+        if (initialEntry) {
+          const found = entries(result, initialKind).find(item => item.id === initialEntry);
+          const sections = (found?.data.sections ?? []) as SiteSection[];
+          if (found && initialKind === 'page' && addSection && sections.length < 40) {
+            setEntry({ ...found, data: { ...found.data, sections: [...sections, blankSection] } });
+          } else setEntry(found ?? null);
+        }
+        else if (createPage) setEntry({ kind: 'page', id: '', data: { ...defaults.page, path: '', replace: true } });
+        else if (createEntry) setEntry({ kind: initialKind, id: '', data: { ...defaults[initialKind] } });
+      }
     }).catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();
-  }, [retry]);
+  }, [retry, initialEntry, initialKind, createPage, createEntry, addSection]);
+
+  const sectionTarget = useRef<HTMLFieldSetElement>(null);
+  const openSection = Boolean(initialEntry && entry?.id === initialEntry && (addSection || initialSection !== undefined));
+  useEffect(() => {
+    if (openSection) sectionTarget.current?.scrollIntoView({ block: 'start' });
+  }, [openSection]);
 
   function change(key: string, value: unknown) {
     setEntry(current => current && ({ ...current, data: { ...current.data, [key]: value } }));
@@ -172,10 +146,11 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
       const id = target.kind === 'page'
         ? pageId(String(target.data.path))
         : target.id || 'cms-' + crypto.randomUUID();
+      const version = ['page', 'category', 'product'].includes(target.kind) && dataset?.records.find(row => row.kind === target.kind && row.id === id)?.updatedAt;
       const response = await fetch(`/api/site-admin/${target.kind}/${encodeURIComponent(id)}`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: method === 'PUT' ? JSON.stringify(target.data) : undefined,
+        body: method === 'PUT' ? JSON.stringify(version || target.kind === 'product' ? { ...target.data, _expectedUpdatedAt: version || null } : target.data) : undefined,
       });
       if (!response.ok) {
         const result = await response.json();
@@ -186,6 +161,8 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
       setEntry(method === 'PUT' ? record : null);
       setNotice(method === 'PUT' ? 'Website changes saved.' : 'Entry removed from the website.');
       if (target.kind === 'product' || target.kind === 'category') window.dispatchEvent(new Event('labo-catalog-updated'));
+      if (editorOnly && method === 'DELETE') router.replace('/admin/products');
+      else if (editorOnly && !target.id) router.replace('/admin/products?entry=' + encodeURIComponent(id));
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to save');
@@ -211,20 +188,22 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
   const sections = (entry?.data.sections ?? []) as SiteSection[];
 
   return <section className="cms-manager">
-    <h1>Website manager</h1>
-    <nav className="cms-tabs" aria-label="Content type">
+    <h1>{editorOnly ? initialEntry ? 'Edit product' : 'Add product' : 'Website manager'}</h1>
+    {editorOnly && <Link href="/admin/products" className="ad-btn secondary">Back to products</Link>}
+    {!editorOnly && <nav className="cms-tabs" aria-label="Content type">
       {(['product', 'category', 'page', 'gallery', 'settings'] as const).map((type, index) =>
         <button key={type} type="button" className="ad-btn" aria-pressed={kind === type} disabled={busy}
           onClick={() => { setKind(type); setEntry(null); setQuery(''); setListPage(0); setError(''); setNotice(''); }}>
           {['Products', 'Categories', 'Pages and SEO', 'Gallery', 'Website settings'][index]}
         </button>
       )}
-    </nav>
+    </nav>}
     {notice && <p role="status">{notice}</p>}
     {error && <p className="ad-warning" role="alert">{error}</p>}
     {!dataset && (error ? <button className="ad-btn" onClick={() => { setError(''); setRetry(value => value + 1); }}>Try again</button> : <p role="status">Loading website content…</p>)}
-    {dataset && <div className="cms-layout">
-      <aside className="cms-panel">
+    {editorOnly && dataset && initialEntry && !entry && <p role="status">Product not found.</p>}
+    {dataset && <div className={editorOnly ? 'cms-product-editor' : 'cms-layout'}>
+      {!editorOnly && <aside className="cms-panel">
         {kind !== 'settings' && <button className="ad-btn" type="button" disabled={busy}
           onClick={() => setEntry({ kind, id: '', data: { ...defaults[kind] } })}>Add {kind === 'gallery' ? 'image' : kind}</button>}
         {kind !== 'settings' && <label>Search<input value={query} onChange={e => { setQuery(e.target.value); setListPage(0); }} /></label>}
@@ -236,7 +215,7 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
           <button className="ad-btn" disabled={!visiblePage} onClick={() => setListPage(visiblePage - 1)}>Previous</button>
           <button className="ad-btn" disabled={(visiblePage + 1) * 40 >= list.length} onClick={() => setListPage(visiblePage + 1)}>Next</button>
         </div>}
-      </aside>
+      </aside>}
       {entry && <form key={entry.kind + ':' + entry.id} className="cms-panel" onSubmit={save}>
         <fieldset disabled={busy}>
           <legend>{entry.id ? 'Edit' : 'Add'} {kind === 'gallery' ? 'image' : kind}</legend>
@@ -246,7 +225,7 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
             if (type === 'multiline') return <label key={key}>{label}<textarea rows={4} value={String(value ?? '')} onChange={e => change(key, e.target.value)} /></label>;
             if (type === 'category') return <label key={key}>{label}<select required value={String(value ?? '')} onChange={e => change(key, e.target.value)}>
               {key === 'parentId' ? <option value="0">No parent</option> : <option value="">Choose a category</option>}
-              {categories.filter(item => item.id !== entry.id).map(item => <option key={item.id} value={item.id}>{itemLabel(item)}</option>)}
+              {categories.filter(item => key !== 'parentId' || item.id !== entry.id).map(item => <option key={item.id} value={item.id}>{itemLabel(item)}</option>)}
             </select></label>;
             if (type === 'currency') return <label key={key}>{label}<select value={String(value)} onChange={e => change(key, e.target.value)}>
               {['USD', 'INR', 'EUR', 'GBP'].map(currency => <option key={currency}>{currency}</option>)}
@@ -260,6 +239,11 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
             </div>;
           })}
           <datalist id="cms-paths">{builtIn.map(path => <option key={path} value={path} />)}</datalist>
+          {kind === 'category' && <label>Section<select value={String(entry.data.sectionId ?? '')} onChange={e => change('sectionId', e.target.value)}>
+            <option value="">No section assigned</option>
+            {dataset && entries(dataset, 'page').flatMap(page => ((page.data.sections ?? []) as SiteSection[]).flatMap(section => section.id
+              ? [<option key={section.id} value={section.id}>{itemLabel(page)} · {section.title || section.slot || 'Untitled section'}</option>] : []))}
+          </select></label>}
           {kind === 'product' && <>
             <label>Specifications (one per line)<textarea rows={5} value={(entry.data.specs as string[]).join('\n')} onChange={e => change('specs', e.target.value.split('\n'))} /></label>
             <h2>Product gallery</h2>
@@ -280,7 +264,8 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
                 [reordered[index], reordered[index + step]] = [reordered[index + step], reordered[index]];
                 change('sections', reordered);
               };
-              return <fieldset className="cms-section" key={index}>
+              const focused = addSection ? index === sections.length - 1 : initialSection === section.id || initialSection === String(index);
+              return <fieldset className="cms-section" key={section.id ?? index} ref={openSection && focused ? sectionTarget : undefined}>
                 <legend>Section {index + 1}</legend>
                 {entry.data.path === '/' && (!entry.data.replace || section.slot) && <>
                   <label>Placement<select value={section.slot ?? ''} onChange={e => update({ slot: e.target.value || undefined, hidden: false })}>
@@ -290,9 +275,10 @@ export default function SiteManager({ initialKind = 'page' }: { initialKind?: Ki
                       Replace {name}
                     </option>)}
                   </select></label>
-                  {section.slot && <label><input type="checkbox" checked={Boolean(section.hidden)} onChange={e => update({ hidden: e.target.checked })} /> Hide this built-in section</label>}
                 </>}
+                <label><input type="checkbox" checked={Boolean(section.hidden)} onChange={e => update({ hidden: e.target.checked })} /> Hide this section</label>
                 <label>Heading<input value={section.title} onChange={e => update({ title: e.target.value })} /></label>
+                <label>Meta title<input value={section.seoTitle ?? ''} maxLength={255} onChange={e => update({ seoTitle: e.target.value })} /></label>
                 <label>Text<textarea value={section.text} onChange={e => update({ text: e.target.value })} /></label>
                 {([['image', 'Image URL'], ['imageAlt', 'Image alternative text'], ['linkLabel', 'Button label'], ['href', 'Button link']] as const).map(([field, label]) =>
                   <label key={field}>{label}<input value={section[field]} onChange={e => update({ [field]: e.target.value })} /></label>

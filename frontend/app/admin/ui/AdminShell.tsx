@@ -1,15 +1,71 @@
 'use client';
-import LoadingIndicator from '../../Components/LoadingIndicator';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import Icon from './Icon';
+import { useAuth } from '../../Components/AuthProvider';
 import AdminLogout from './AdminLogout';
-import {useAuth} from '../../Components/AuthProvider';
-import { useAdmin } from './AdminProvider';
-const links=[['/admin','grid','Overview'],['/admin/website','layers','Website manager'],['/admin/products','box','Products'],['/admin/categories','layers','Categories'],['/admin/orders','bag','Orders'],['/admin/customers','users','Customers'],['/admin/activity','activity','Activity log'],['/admin/users','users','Staff users']];
-export default function AdminShell({children}:{children:React.ReactNode}){
- const {user}=useAuth();const path=usePathname(),[open,setOpen]=useState(false);const {ready,error,notice}=useAdmin();
- const title=links.find(l=>l[0]===path)?.[2]||(path==='/admin/settings'?'Settings':'Workspace');
- return <div className="admin-app"><a className="ad-skip" href="#admin-content">Skip to content</a>{open&&<button className="ad-sidebar-scrim" aria-label="Close navigation" onClick={()=>setOpen(false)}/>}<aside className={`ad-sidebar ${open?'is-open':''}`}><Link href="/admin" className="ad-brand"><span className="ad-brand-symbol"><Icon name="layers"/></span>labo<span className="ad-brand-dot">.</span><span className="ad-studio">STUDIO</span></Link><div className="ad-workspace"><span className="ad-workspace-icon">L</span><div><strong>Website manager</strong><small>Laboton workspace</small></div><span className="ad-online"/></div><div className="ad-nav-label">WORKSPACE</div><nav aria-label="Admin navigation">{links.map(([href,icon,label])=><Link href={href} key={href} onClick={()=>setOpen(false)} className={path===href?'is-active':''}><Icon name={icon}/><span>{label}</span>{label==='Overview'&&<span className="ad-active-dot"/>}</Link>)}</nav><div className="ad-sidebar-bottom"><Link href="/admin/settings" onClick={()=>setOpen(false)} className={`ad-settings-link ${path==='/admin/settings'?'is-active':''}`}><Icon name="settings"/>Settings</Link><div className="ad-sidebar-help"><span>Made for what’s next.</span><p>A little less admin.<br/>A little more discovery.</p><Link href="/" >Visit storefront <Icon name="external"/></Link></div><div className="ad-sidebar-profile"><span className="ad-avatar">LA</span><div><strong>{user?.name||"Administrator"}</strong><small>Signed in</small></div><Icon name="chevron"/></div></div></aside><div className="ad-main"><div className="ad-topbar"><div><button className="ad-icon-button ad-mobile-menu" onClick={()=>setOpen(!open)} aria-label="Toggle navigation"><Icon name="menu"/></button><span className="ad-topbar-label">Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div><AdminLogout/><Link href="/" className="ad-store-link">View store <Icon name="external"/></Link><Link href="/admin/activity" className="ad-icon-button" aria-label="View activity"><Icon name="bell"/></Link><Link href="/admin/settings" className="ad-avatar" aria-label="Workspace settings">LA</Link></div></div><div className="ad-content" id="admin-content">{path==='/admin/activity'&&error&&<div className="ad-warning" role="alert">{error}</div>}{path==='/admin/activity'&&!ready?<LoadingIndicator label="Preparing your workspace…" />:children}</div><div className="ad-bottom-line"><span>LABO Studio <span>·</span> A workspace for better science.</span><span><i/> Website manager saves changes to the database</span></div></div>{notice&&<div className="ad-toast" role="status"><Icon name="check"/>{notice}</div>}</div>;
+import Icon from './Icon';
+
+const links = [
+  ['/admin', 'grid', 'Dashboard'],
+  ['/admin/seo', 'activity', 'SEO Management'],
+  ['/admin/pages', 'file', 'Pages'],
+  ['/admin/sections', 'layers', 'Sections'],
+  ['/admin/categories', 'tag', 'Categories'],
+  ['/admin/products', 'box', 'Products'],
+  ['/admin/customers', 'users', 'Customers'],
+  ['/admin/orders', 'bag', 'Orders'],
+  ['/admin/activity', 'activity', 'Activity log'],
+  ['/admin/users', 'users', 'Staff users'],
+  ['/admin/settings', 'settings', 'Settings'],
+];
+
+export default function AdminShell({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [productsOpen, setProductsOpen] = useState(true);
+  const isProducts = path === '/admin/products';
+  const activePath = path === '/admin/website' ? '/admin/pages' : path;
+  const title = links.find(([href]) => href === activePath)?.[2] ?? 'Administration';
+  const username = user?.name || 'Admin';
+
+  return <div className={'admin-app ad-console' + (isProducts ? ' is-products' : '') + (collapsed ? ' is-collapsed' : '') + (open ? ' has-open-nav' : '')}>
+    <a className="ad-skip" href="#admin-content">Skip to content</a>
+    {open && <button type="button" className="ad-sidebar-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} />}
+    <aside id="admin-navigation" className={open ? 'ad-sidebar is-open' : 'ad-sidebar'}>
+      <Link href="/admin" className="ad-brand" onClick={() => setOpen(false)}>
+        <span className="ad-brand-symbol"><Icon name="layers" /></span><span>Laboton</span>
+      </Link>
+      <nav aria-label="Admin navigation">
+        {links.map(([href, icon, label]) => isProducts && href === '/admin/products' ? <div key={href}>
+          <button type="button" className="ad-product-nav-toggle" aria-expanded={productsOpen} aria-controls="ad-product-links" onClick={() => setProductsOpen(value => !value)}>
+            <Icon name="box" /><span>Product Management</span><Icon name="chevron" />
+          </button>
+          <div id="ad-product-links" hidden={!productsOpen}>
+            <Link href={href} aria-current="page" className="is-active ad-product-nav-link" onClick={() => setOpen(false)}><Icon name="box" />Products</Link>
+          </div>
+        </div> : <Link href={href} key={href} aria-current={activePath === href ? 'page' : undefined} className={activePath === href ? 'is-active' : ''} onClick={() => setOpen(false)}>
+          <Icon name={icon} /><span>{label}</span>
+        </Link>)}
+      </nav>
+      <Link href="/" className="ad-console-store"><Icon name="external" /> View storefront</Link>
+    </aside>
+    <div className="ad-main">
+      <header className="ad-topbar">
+        <div>
+          <button type="button" className="ad-icon-button ad-mobile-menu" aria-expanded={open} aria-controls="admin-navigation" aria-label="Toggle navigation" onClick={() => setOpen(value => !value)}><Icon name="menu" /></button>
+          <button type="button" className="ad-icon-button ad-desktop-menu" aria-expanded={!collapsed} aria-controls="admin-navigation" aria-label="Toggle navigation" onClick={() => setCollapsed(value => !value)}><Icon name="menu" /></button>
+          <strong>{title}</strong>
+        </div>
+        <div>
+          <Link href="/admin/settings" className="ad-console-profile"><span className="ad-avatar">{username.slice(0, 2).toUpperCase()}</span><span>{username}</span></Link>
+          <AdminLogout />
+        </div>
+      </header>
+      <main className="ad-content" id="admin-content">{children}</main>
+    </div>
+  </div>;
 }

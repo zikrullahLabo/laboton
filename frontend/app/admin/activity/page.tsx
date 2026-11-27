@@ -1,2 +1,1 @@
-import { ActivityPage } from '../ui/WorkspacePages';
-export default ActivityPage;
+﻿export { WebsiteActivityPage as default } from '../ui/Dashboard';

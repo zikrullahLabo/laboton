@@ -7,6 +7,8 @@ export type SiteSection = {
   title: string; text: string; image: string; imageAlt: string;
   linkLabel: string; href: string; gallery: SiteImage[];
   slot?: string; hidden?: boolean;
+  id?: string; seoTitle?: string;
+  audit?: { createdBy?: string; updatedBy?: string; updatedAt?: string };
 };
 export type SitePage = Seo & {
   title: string; path: string; published: boolean; replace: boolean; sections: SiteSection[];
