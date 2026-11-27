@@ -13,9 +13,14 @@ export type SiteSection = {
 export type SitePage = Seo & {
   title: string; path: string; published: boolean; replace: boolean; sections: SiteSection[];
 };
+export type SiteAppearance = {
+  ink: string; accent: string; button: string; font: 'inter' | 'system' | 'serif';
+  contentWidth: number; cardRadius: number; productImageWidth: number; productImageHeight: number;
+  stickyProductImage: boolean; relatedCount: number; relatedHeading: string; detailsLabel: string; quoteLabel: string;
+};
 export type SiteSettings = Seo & {
   name: string; logo: string; email: string; phone: string; footer: string;
-  navigation: SiteLink[]; footerLinks: SiteLink[];
+  navigation: SiteLink[]; footerLinks: SiteLink[]; appearance?: Partial<SiteAppearance>;
 };
 export type SiteRecord = { id: string; kind: string; data: unknown };
 

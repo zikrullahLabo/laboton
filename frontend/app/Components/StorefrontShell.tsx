@@ -1,11 +1,14 @@
 'use client';
 import type { SiteSettings } from '../lib/site';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import QuoteRequest from './QuoteRequest';
 import Header from './Header';
 import Footer from './Footer';
+import { defaultAppearance, SiteAppearanceContext } from './siteAppearance';
 import './storefront.css';
+
+const fonts = { inter: 'Inter, Arial, sans-serif', system: 'system-ui, sans-serif', serif: 'Georgia, serif' };
 export default function StorefrontShell({ children, settings }: { children: React.ReactNode; settings?: SiteSettings }) {
   const path = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -24,7 +27,14 @@ export default function StorefrontShell({ children, settings }: { children: Reac
     };
   }, [quote]);
   if (path === '/admin' || path.startsWith('/admin/')) return children;
-  return <div className="sf-storefront" onClickCapture={event => {
+  const appearance = { ...defaultAppearance, ...settings?.appearance };
+  const style = {
+    '--ink': appearance.ink, '--sf-blue': appearance.accent, '--sf-button': appearance.button,
+    '--sf-font': fonts[appearance.font], '--sf-content-width': `${appearance.contentWidth}px`,
+    '--sf-card-radius': `${appearance.cardRadius}px`, '--sf-product-image-width': `${appearance.productImageWidth}px`,
+    '--sf-product-image-height': `${appearance.productImageHeight}px`,
+  } as CSSProperties;
+  return <SiteAppearanceContext.Provider value={appearance}><div className="sf-storefront" style={style} data-sticky-product-image={appearance.stickyProductImage} onClickCapture={event => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
@@ -44,5 +54,5 @@ export default function StorefrontShell({ children, settings }: { children: Reac
       <button type="button" className="sf-quote-modal-close" aria-label="Close quote form" onClick={() => setQuote(null)} autoFocus>×</button>
       <QuoteRequest popup productId={quote.productId} />
     </dialog>}
-  </div>;
+  </div></SiteAppearanceContext.Provider>;
 }

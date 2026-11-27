@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { SiteImage, SiteLink, SiteSection } from '../../lib/site';
+import type { SiteAppearance, SiteImage, SiteLink, SiteSection } from '../../lib/site';
+import { defaultAppearance } from '../../Components/siteAppearance';
 
 import { builtIn, defaults, entries, itemLabel, pageId, type Dataset, type Entry, type Kind } from './siteEntries';
 
@@ -23,6 +24,43 @@ const homeSections = {
   essentials: 'Everyday essentials', applications: 'Applications', featured: 'Featured products',
   why: 'Why choose us', testimonials: 'Testimonials', newsletter: 'Newsletter and map',
 };
+
+const appearanceColors = [['ink', 'Heading color'], ['accent', 'Accent color'], ['button', 'Primary button color']] as const;
+const appearanceNumbers = [
+  ['contentWidth', 'Maximum content width (px)', 960, 1800],
+  ['cardRadius', 'Product card corner radius (px)', 0, 24],
+  ['productImageWidth', 'Maximum product image width (px)', 280, 700],
+  ['productImageHeight', 'Maximum product image height (px)', 180, 440],
+  ['relatedCount', 'Related products (0 hides the section)', 0, 8],
+] as const;
+const appearanceLabels = [['relatedHeading', 'Related products heading', 100], ['detailsLabel', 'Product card details button', 40], ['quoteLabel', 'Product card quote button', 40]] as const;
+
+function AppearanceFields({ saved, change }: { saved?: Partial<SiteAppearance>; change: (value: Partial<SiteAppearance>) => void }) {
+  const appearance = { ...defaultAppearance, ...saved };
+  return <fieldset className="cms-section">
+    <legend>Storefront appearance</legend>
+    <div className="cms-row">
+      {appearanceColors.map(([key, label]) => <label key={key}>{label}
+        <input type="color" value={appearance[key]} onChange={event => change({ ...saved, [key]: event.target.value })} />
+      </label>)}
+      <label>Typeface<select value={appearance.font} onChange={event => change({ ...saved, font: event.target.value as SiteAppearance['font'] })}>
+        <option value="inter">Inter</option><option value="system">System sans-serif</option><option value="serif">Georgia</option>
+      </select></label>
+    </div>
+    <div className="cms-row">
+      {appearanceNumbers.map(([key, label, min, max]) => <label key={key}>{label}
+        <input type="number" min={min} max={max} step={1} value={saved?.[key] ?? ''} placeholder={String(defaultAppearance[key])}
+          onChange={event => change({ ...saved, [key]: event.target.value === '' ? undefined : event.target.valueAsNumber })} />
+      </label>)}
+    </div>
+    <label><input type="checkbox" checked={appearance.stickyProductImage}
+      onChange={event => change({ ...saved, stickyProductImage: event.target.checked })} /> Keep the product image visible while scrolling on desktop</label>
+    {appearanceLabels.map(([key, label, maxLength]) => <label key={key}>{label}
+      <input value={appearance[key]} maxLength={maxLength} onChange={event => change({ ...saved, [key]: event.target.value })} />
+    </label>)}
+    <button type="button" className="ad-btn secondary" onClick={() => change({})}>Restore appearance defaults</button>
+  </fieldset>;
+}
 
 function UploadImage({ onUpload }: { onUpload: (url: string) => void }) {
   const [busy, setBusy] = useState(false);
@@ -83,13 +121,20 @@ function ImageFields({ images, change }: { images: SiteImage[]; change: (images:
 }
 
 function LinkFields({ items, change }: { items: SiteLink[]; change: (items: SiteLink[]) => void }) {
+  function move(index: number, offset: number) {
+    const next = [...items];
+    [next[index], next[index + offset]] = [next[index + offset], next[index]];
+    change(next);
+  }
   return <div className="cms-repeater">
     {items.map((link, index) => <div className="cms-row" key={index}>
       <label>Label<input required value={link.label} onChange={e => change(items.map((item, i) => i === index ? { ...item, label: e.target.value } : item))} /></label>
       <label>Link<input required value={link.href} onChange={e => change(items.map((item, i) => i === index ? { ...item, href: e.target.value } : item))} /></label>
+      <button type="button" className="ad-btn secondary" disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
+      <button type="button" className="ad-btn secondary" disabled={index === items.length - 1} onClick={() => move(index, 1)}>Move down</button>
       <button type="button" className="ad-btn" onClick={() => change(items.filter((_, i) => i !== index))}>Remove link</button>
     </div>)}
-    <button type="button" className="ad-btn" onClick={() => change([...items, { label: '', href: '' }])}>Add link</button>
+    <button type="button" className="ad-btn" disabled={items.length >= 40} onClick={() => change([...items, { label: '', href: '' }])}>Add link</button>
   </div>;
 }
 
@@ -146,11 +191,11 @@ export default function SiteManager({ initialKind = 'page', initialEntry, create
       const id = target.kind === 'page'
         ? pageId(String(target.data.path))
         : target.id || 'cms-' + crypto.randomUUID();
-      const version = ['page', 'category', 'product'].includes(target.kind) && dataset?.records.find(row => row.kind === target.kind && row.id === id)?.updatedAt;
+      const version = ['page', 'category', 'product', 'settings'].includes(target.kind) && dataset?.records.find(row => row.kind === target.kind && row.id === id)?.updatedAt;
       const response = await fetch(`/api/site-admin/${target.kind}/${encodeURIComponent(id)}`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: method === 'PUT' ? JSON.stringify(version || target.kind === 'product' ? { ...target.data, _expectedUpdatedAt: version || null } : target.data) : undefined,
+        body: method === 'PUT' ? JSON.stringify(version || target.kind === 'product' || target.kind === 'settings' ? { ...target.data, _expectedUpdatedAt: version || null } : target.data) : undefined,
       });
       if (!response.ok) {
         const result = await response.json();
@@ -250,6 +295,7 @@ export default function SiteManager({ initialKind = 'page', initialEntry, create
             <ImageFields images={entry.data.gallery as SiteImage[]} change={images => change('gallery', images)} />
           </>}
           {kind === 'settings' && <>
+            <AppearanceFields saved={entry.data.appearance as Partial<SiteAppearance> | undefined} change={value => change('appearance', value)} />
             <h2>Main navigation</h2>
             <LinkFields items={entry.data.navigation as SiteLink[]} change={items => change('navigation', items)} />
             <h2>Footer links</h2>

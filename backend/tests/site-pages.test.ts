@@ -63,3 +63,29 @@ test('page writes preserve the creator, record the authenticated editor, reject 
   const deactivated = await putCategory({ ...category, published: false, _expectedUpdatedAt: legacyCategory.body.updatedAt }).expect(200);
   assert.equal(deactivated.body.data.published, false);
 });
+
+test('appearance settings are validated, versioned, and served to the storefront', async () => {
+  const settings = { name: 'Laboton', logo: '', email: '', phone: '', footer: '', navigation: [], footerLinks: [], seoTitle: '', seoDescription: '' };
+  type StoredSettings = { kind: string; id: string; data: typeof settings; updatedAt: Date };
+  let stored: StoredSettings | undefined;
+  const siteContent = {
+    findUnique: async () => stored,
+    findMany: async () => stored ? [stored] : [],
+    upsert: async ({ create }: { create: Omit<StoredSettings, 'updatedAt'> }) =>
+      stored = { ...create, updatedAt: new Date(1000) },
+  };
+  const session = { id: 'settings-session', ownerId: 1n, ownerType: 'staff', expiresAt: new Date(8.64e15) };
+  Object.defineProperty(db, 'portalSession', { value: { findUnique: async () => session }, configurable: true });
+  Object.defineProperty(db, 'legacyStaff', { value: { findUnique: async () => ({ id: 1n, name: 'Admin', status: 1, role: '1' }) }, configurable: true });
+  Object.defineProperty(db, 'legacyRole', { value: { findUnique: async () => ({ status: 1, role: 'admin' }) }, configurable: true });
+  Object.defineProperty(db, 'siteContent', { value: siteContent, configurable: true });
+  Object.defineProperty(db, '$transaction', { value: async (run: (tx: { siteContent: typeof siteContent }) => unknown) => run({ siteContent }), configurable: true });
+  const save = (data: Record<string, unknown>) => request(app).put('/api/v1/site/admin/settings/main')
+    .set('Authorization', 'Bearer ' + 'a'.repeat(64)).send(data);
+  await save({ ...settings, appearance: { ink: 'invalid', relatedCount: 9 } }).expect(400);
+  const appearance = { ink: '#263d51', cardRadius: 0, relatedCount: 0, stickyProductImage: false, quoteLabel: 'Ask for pricing' };
+  await save({ ...settings, appearance, _expectedUpdatedAt: null }).expect(200);
+  await save({ ...settings, _expectedUpdatedAt: null }).expect(409);
+  const publicSite = await request(app).get('/api/v1/site').expect(200);
+  assert.deepEqual(publicSite.body[0].data.appearance, appearance);
+});

@@ -119,6 +119,12 @@ siteRouter.put('/admin/:kind/:id', async (req, res) => {
     }
     const where = { kind_id: { kind, id } };
     let stored: Prisma.InputJsonValue = data;
+    if (kind === 'settings' && expectedUpdatedAt !== undefined) {
+      const previous = await tx.siteContent.findUnique({ where, select: { updatedAt: true } });
+      if ((previous?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt) {
+        throw new ApiError(409, 'Settings changed. Refresh the list and try again.');
+      }
+    }
     if (kind === 'page' || kind === 'category' || kind === 'product') {
       const previous = await tx.siteContent.findUnique({ where });
       if (expectedUpdatedAt !== undefined && (previous?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt) {

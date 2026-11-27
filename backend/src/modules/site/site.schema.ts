@@ -42,6 +42,21 @@ export const schemas = {
   settings: z.object({
     name: title, logo: link, email: text(255), phone: text(80), footer: text(2000),
     navigation, footerLinks: navigation, ...seo,
+    appearance: z.object({
+      ink: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+      accent: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+      button: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+      font: z.enum(['inter', 'system', 'serif']).optional(),
+      contentWidth: z.number().int().min(960).max(1800).optional(),
+      cardRadius: z.number().int().min(0).max(24).optional(),
+      productImageWidth: z.number().int().min(280).max(700).optional(),
+      productImageHeight: z.number().int().min(180).max(440).optional(),
+      stickyProductImage: z.boolean().optional(),
+      relatedCount: z.number().int().min(0).max(8).optional(),
+      relatedHeading: text(100).optional(),
+      detailsLabel: text(40).optional(),
+      quoteLabel: text(40).optional(),
+    }).optional(),
   }),
   gallery: image,
 };

@@ -38,7 +38,7 @@ function BrandImage({ url }: { url: string }) {
 }
 
 export default function Header({ settings }: { settings?: SiteSettings }) {
-  const links = settings?.navigation.length ? settings.navigation.map(({ href, label }) => [href, label] as const) : defaultLinks;
+  const links = settings ? settings.navigation.map(({ href, label }) => [href, label] as const) : defaultLinks;
   const siteName = settings?.name || 'Laboton';
   const {categories}=useCatalog();
   const path = usePathname();

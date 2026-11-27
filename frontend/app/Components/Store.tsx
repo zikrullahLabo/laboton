@@ -12,6 +12,7 @@ import Equipment from './Equipment';
 import ProductMedia from './ProductMedia';
 import StoreIcon from './StoreIcon';
 import ProductCard from './ProductCard';
+import { useSiteAppearance } from './siteAppearance';
 type CartItem={id:string;qty:number};
 type User={name:string;email:string};
 type Order={id:string;date:string;total:number;items:CartItem[];email:string};
@@ -39,7 +40,43 @@ export function PageBreadcrumb({ label, title = label }: { label: string; title?
 }
 export function Catalog(){const params=useSearchParams();return <CatalogContent key={params.toString()} initialSearch={params.get('q')||''} initialCategory={params.get('category')||'All'}/>;}
 function CatalogContent({initialSearch,initialCategory}:{initialSearch:string;initialCategory:string}){const {products,categories,loading:catalogLoading,error:catalogError}=useCatalog();const [search,setSearch]=useState(initialSearch);const [category,setCategory]=useState(initialCategory);const [sort,setSort]=useState('featured');if(catalogLoading||catalogError)return <CatalogStatus/>;const filtered=products.filter(p=>(category==='All'||p.category===category)&&`${p.name} ${p.category} ${p.description}`.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>(sort==='low'||sort==='high')&&a.priceAvailable!==b.priceAvailable?(a.priceAvailable===false?1:-1):sort==='low'?a.price-b.price:sort==='high'?b.price-a.price:sort==='name'?a.name.localeCompare(b.name):0);return <><PageBreadcrumb label="Products" /><section className="container section catalog-layout"><aside className="filters"><h3>Categories</h3>{['All',...categories].map(c=><button className={category===c?'selected':''} onClick={()=>setCategory(c)} key={c}>{c}<span>{c==='All'?products.length:products.filter(p=>p.category===c).length}</span></button>)}<div className="filter-help"><h3>Finding your fit?</h3><p>Let’s find the right tools together.</p><Link href="/contact">Ask our team ↗</Link></div></aside><div><div className="catalog-toolbar"><input aria-label="Filter products" placeholder="Search products…" value={search} onChange={e=>setSearch(e.target.value)}/><label>Sort by <select value={sort} onChange={e=>setSort(e.target.value)}><option value="featured">Featured</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Name</option></select></label></div><p className="result-count">{filtered.length} products {category!=='All'&&`in ${category}`}</p><div className="product-grid catalog-products">{filtered.map(p=><ProductCard key={p.id} product={p}/>)}</div>{!filtered.length&&<div className="empty"><h2>No equipment found</h2><p>Try another search or explore all categories.</p><button className="button" onClick={()=>{setSearch('');setCategory('All');}}>Clear filters</button></div>}</div></section></>}
-export function ProductDetail({id}:{id:string}){const {products,loading:catalogLoading,error:catalogError}=useCatalog();const p=products.find(p=>p.id===id);const {add}=useStore();if(catalogLoading||catalogError)return <CatalogStatus/>;if(!p)return <Empty title="Product not found"/>;return <><PageBreadcrumb label={p.category} title={p.name}/><section className="container section detail-grid"><div className="detail-art"><ProductMedia kind={p.kind} name={p.name} imageUrl={p.imageUrl} catalog/></div><div><span className="eyebrow"> {p.category}</span><h2>{p.name}</h2>{p.sku&&<p className="muted">SKU: {p.sku}</p>}<p>{p.description}</p><div className="stock">Request a quote to confirm availability</div><h2>{productMoney(p)}</h2>{p.priceUnit&&<p>{p.priceUnit}</p>}<p className="muted">Confirm taxes, shipping and final pricing in your quote.</p><div className="sf-detail-actions">{p.purchasable!==false&&<button className="button" onClick={()=>add(p.id)}>Add to cart <StoreIcon name="plus"/></button>}<Link className="button button-outline" href={"/quote?product="+p.id}>Request a quote <StoreIcon name="external"/></Link></div><h3>Made for your work</h3><ul className="spec-list">{p.specs.map(s=><li key={s}>✓ {s}</li>)}</ul><p className="muted">Images and specifications are illustrative. Confirm the exact model and suitability before purchasing.</p></div></section>{!!p.gallery?.length && <section className="container section"><h2>Product gallery</h2><ImageGallery images={p.gallery} /></section>}<section className="container section"><h2>Complete your bench</h2><div className="product-grid">{products.filter(x=>x.id!==p.id).slice(0,4).map(x=><ProductCard key={x.id} product={x}/>)}</div></section></>}
+export function ProductDetail({ id }: { id: string }) {
+  const { products, loading: catalogLoading, error: catalogError } = useCatalog();
+  const { add } = useStore();
+  const { relatedCount, relatedHeading } = useSiteAppearance();
+  if (catalogLoading || catalogError) return <CatalogStatus />;
+  const product = products.find(item => item.id === id);
+  if (!product) return <Empty title="Product not found" />;
+  const related = products.filter(item => item.id !== id).slice(0, relatedCount);
+  return <>
+    <PageBreadcrumb label={product.category} title={product.name} />
+    <section className="container section detail-grid">
+      <div className="detail-art"><ProductMedia kind={product.kind} name={product.name} imageUrl={product.imageUrl} catalog /></div>
+      <div>
+        <span className="eyebrow">{product.category}</span>
+        <h2>{product.name}</h2>
+        {product.sku && <p className="muted">SKU: {product.sku}</p>}
+        <p>{product.description}</p>
+        <div className="stock">Request a quote to confirm availability</div>
+        <h2>{productMoney(product)}</h2>
+        {product.priceUnit && <p>{product.priceUnit}</p>}
+        <p className="muted">Confirm taxes, shipping and final pricing in your quote.</p>
+        <div className="sf-detail-actions">
+          {product.purchasable !== false && <button className="button" onClick={() => add(product.id)}>Add to cart <StoreIcon name="plus" /></button>}
+          <Link className="button button-outline" href={'/quote?product=' + product.id}>Request a quote <StoreIcon name="external" /></Link>
+        </div>
+        <h3>Made for your work</h3>
+        <ul className="spec-list">{product.specs.map(spec => <li key={spec}>? {spec}</li>)}</ul>
+        <p className="muted">Images and specifications are illustrative. Confirm the exact model and suitability before purchasing.</p>
+      </div>
+    </section>
+    {!!product.gallery?.length && <section className="container section"><h2>Product gallery</h2><ImageGallery images={product.gallery} /></section>}
+    {related.length > 0 && <section className="container section">
+      <h2>{relatedHeading || 'Complete your bench'}</h2>
+      <div className="product-grid sf-related-products">{related.map(item => <ProductCard key={item.id} product={item} compact />)}</div>
+    </section>}
+  </>;
+}
 function Empty({title,description='Explore our collection and find your next laboratory essential.'}:{title:string;description?:string}){return <div className="container empty"><span className="empty-icon">⌬</span><h2>{title}</h2><p>{description}</p><Link href="/products" className="button">Explore products ↗</Link></div>}
 function Summary({checkout=false}:{checkout?:boolean}){const {products,loading:catalogLoading,error:catalogError}=useCatalog();const {cart}=useStore();if(catalogLoading||catalogError)return <CatalogStatus/>;const subtotal=total(cart,products),shipping=subtotal>=5000||!subtotal?0:199;return <aside className="summary"><h3>Order summary</h3><div><span>Subtotal</span><strong>{money(subtotal)}</strong></div><div><span>Shipping</span><span>{shipping?money(shipping):'Free'}</span></div><p className="muted">Demo prices include taxes. Free shipping over {money(5000)}.</p><div className="summary-total"><strong>Total</strong><strong>{money(subtotal+shipping)}</strong></div>{!checkout&&<Link href="/checkout" className="button">Continue to checkout →</Link>}<small>Frontend demo · No payment will be collected</small></aside>}
 export function Cart(){const {products,loading:catalogLoading,error:catalogError}=useCatalog();const {cart,quantity,ready}=useStore();if(catalogLoading||catalogError)return <CatalogStatus/>;return <><PageBreadcrumb label="Shopping cart" />{!ready?<LoadingIndicator label="Loading your cart…" />:!cart.length?<Empty title="Your bench is waiting." description="Your cart is empty. Let’s find something for your next discovery."/>:<section className="container section cart-layout"><div>{cart.map(i=>{const p=products.find(p=>p.id===i.id);if(!p)return <article className="cart-item" key={i.id}><p>Equipment unavailable</p><button onClick={()=>quantity(i.id,0)}>Remove</button></article>;return <article className="cart-item" key={i.id}><Link href={`/products/${i.id}`}><Equipment kind={p.kind}/></Link><div><span className="eyebrow">{p.category}</span><Link href={`/products/${i.id}`}><h3>{p.name}</h3></Link><strong>{money(p.price)}</strong><div className="quantity"><button onClick={()=>quantity(i.id,i.qty-1)} aria-label={`Decrease ${p.name} quantity`}>−</button><span>{i.qty}</span><button onClick={()=>quantity(i.id,i.qty+1)} disabled={i.qty>=99} aria-label={`Increase ${p.name} quantity`}>+</button><button className="remove" onClick={()=>quantity(i.id,0)}>Remove</button></div></div><strong>{money(p.price*i.qty)}</strong></article>})}<Link href="/products" className="text-link">← Continue exploring</Link></div><Summary/></section>}</>}
